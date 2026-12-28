@@ -270,9 +270,10 @@ private[projection] object R2dbcProjectionImpl {
             case (env, Accepted) => env
           }
 
-          // A rejected envelope from backtracking fails the whole group. If the group is then skipped, the offsets of
-          // its accepted envelopes must still be stored. Otherwise later events of those persistence ids would be
-          // rejected too, and that would spread to other persistence ids via their groups.
+          // A rejected envelope from backtracking, or an envelope that can't be loaded, fails the whole group. If the
+          // group is then skipped, the offsets of its accepted envelopes must still be stored. Otherwise later events
+          // of those persistence ids would be rejected too, and that would spread to other persistence ids via their
+          // groups.
           setFailed(acceptedEnvelopes)
 
           isAcceptedEnvelopes.foreach {
@@ -285,8 +286,6 @@ private[projection] object R2dbcProjectionImpl {
                 throwRejectedEnvelope(sourceProvider, env)
             case _ =>
           }
-          // no rejected envelope failed the group
-          clearFailed()
 
           if (acceptedEnvelopes.isEmpty) {
             FutureDone
@@ -555,10 +554,11 @@ private[projection] object R2dbcProjectionImpl {
    * The offset of a skipped envelope is only saved if it is inflight, and later envelopes for the same persistence id
    * are rejected if there is a gap in the sequence numbers. An envelope that was accepted, but then skipped by the
    * recovery strategy because the user handler failed, must therefore also be added as inflight. For a grouped handler
-   * that is all accepted envelopes of the group, also when the group failed because of a rejected envelope in it.
+   * that is all accepted envelopes of the group, also when the group failed because of a rejected envelope in it, or
+   * because one of the accepted envelopes could not be loaded.
    *
    * Envelopes that were rejected are not added, because that would hide missing events. A single envelope that could not
-   * be loaded, or the envelopes of a group where one could not be loaded, are not added either.
+   * be loaded, when the handler is not grouped, is not added either.
    */
   private trait InflightWhenSkipped[Envelope] extends HandlerWithSkip {
     // envelopes, or groups of envelopes, are processed one at a time, but not by the same thread
